@@ -72,6 +72,18 @@ AI 驱动的学术论文配图生成工具 — 粘贴论文方法章节，自动
 
 > **说明**：本工具与 Evolink 无任何商业关联，仅作为内置的国内可用 API 方案提供。项目采用 Provider 抽象架构（见 `providers/` 目录），你可以自行集成任何兼容 OpenAI 接口的 API 服务商（如智谱 AI、通义千问、硅基流动、火山引擎等），只需参照 `providers/base.py` 的接口实现一个新的 Provider 即可。
 
+### 本地 Gemini-FastAPI（免官方 Key）
+
+已内置 `gemini_fastapi` Provider，可对接当前目录的 [Gemini-FastAPI](../Gemini-FastAPI) 服务：
+
+1. 启动本地服务：`cd ../Gemini-FastAPI && source .venv/bin/activate && python run.py`
+2. 复制 `configs/model_config.template.yaml` 为 `configs/model_config.yaml`，填写：
+   - `defaults.model_name: gemini-3.1-pro`
+   - `defaults.image_model_name: gemini-3.1-pro`
+   - `gemini_fastapi.base_url: http://127.0.0.1:8000`
+   - `gemini_fastapi.api_key: ""`（若服务未启用鉴权可留空）
+3. 运行时将 `provider` 设为 `gemini_fastapi`（命令行/界面皆可），即可复用本地文本与图片生成能力。
+
 ---
 
 ## 快速开始

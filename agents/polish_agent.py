@@ -87,6 +87,18 @@ class PolishAgent(BaseAgent):
                     max_attempts=3,
                     retry_delay=10,
                 )
+            elif self.exp_config.provider == "gemini_fastapi":
+                response_list = await generation_utils.call_gemini_fastapi_text_with_retry_async(
+                    model_name=self.text_model_name,
+                    contents=content_list,
+                    config={
+                        "system_prompt": self.suggestion_system_prompt,
+                        "temperature": 1,
+                        "max_output_tokens": 50000,
+                    },
+                    max_attempts=3,
+                    retry_delay=10,
+                )
             else:
                 from google.genai import types
                 response_list = await generation_utils.call_gemini_with_retry_async(
@@ -172,6 +184,18 @@ class PolishAgent(BaseAgent):
                         "aspect_ratio": data.get("additional_info", {}).get("rounded_ratio", "16:9"),
                         "quality": "2K",
                         "image_urls": [ref_image_url],
+                    },
+                    max_attempts=5,
+                    retry_delay=30,
+                )
+            elif self.exp_config.provider == "gemini_fastapi":
+                response_list = await generation_utils.call_gemini_fastapi_image_with_retry_async(
+                    model_name=self.image_model_name,
+                    prompt=user_prompt,
+                    config={
+                        "aspect_ratio": data.get("additional_info", {}).get("rounded_ratio", "16:9"),
+                        "quality": "2K",
+                        "image_urls": [f"data:image/jpeg;base64,{gt_image_b64}"],
                     },
                     max_attempts=5,
                     retry_delay=30,

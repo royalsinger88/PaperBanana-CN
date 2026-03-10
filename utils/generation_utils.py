@@ -47,6 +47,7 @@ def get_config_val(section, key, env_var, default=""):
 # ==================== Evolink Provider 初始化 ====================
 
 evolink_provider = None
+gemini_fastapi_provider = None
 
 evolink_api_key = get_config_val("evolink", "api_key", "EVOLINK_API_KEY", "")
 evolink_base_url = get_config_val("evolink", "base_url", "EVOLINK_BASE_URL", "https://api.evolink.ai")
@@ -58,6 +59,25 @@ if evolink_api_key:
 else:
     print("警告：未配置 Evolink API Key，Evolink Provider 不可用。")
 
+# ==================== Gemini FastAPI Provider 初始化 ====================
+
+gemini_fastapi_api_key = get_config_val("gemini_fastapi", "api_key", "GEMINI_FASTAPI_API_KEY", "")
+gemini_fastapi_base_url = get_config_val(
+    "gemini_fastapi", "base_url", "GEMINI_FASTAPI_BASE_URL", "http://127.0.0.1:8000"
+)
+
+if gemini_fastapi_base_url:
+    try:
+        from providers.gemini_fastapi import GeminiFastAPIProvider
+        gemini_fastapi_provider = GeminiFastAPIProvider(
+            api_key=gemini_fastapi_api_key, base_url=gemini_fastapi_base_url
+        )
+        print(f"已初始化 Gemini FastAPI Provider (base_url={gemini_fastapi_base_url})")
+    except Exception as e:
+        print(f"警告：Gemini FastAPI Provider 初始化失败: {e}")
+else:
+    print("警告：未配置 Gemini FastAPI base_url，Provider 不可用。")
+
 
 def init_evolink_provider(api_key: str, base_url: str = ""):
     """用指定的 API Key 初始化或更新 Evolink Provider（供界面动态传入）。"""
@@ -68,6 +88,25 @@ def init_evolink_provider(api_key: str, base_url: str = ""):
     from providers.evolink import EvolinkProvider
     evolink_provider = EvolinkProvider(api_key=api_key, base_url=url)
     print(f"已通过界面初始化 Evolink Provider (base_url={url})")
+
+
+def init_gemini_fastapi_provider(api_key: str, base_url: str = ""):
+    """用指定的 API Key 初始化或更新 Gemini FastAPI Provider（供界面动态传入）。"""
+    global gemini_fastapi_provider
+    url = base_url or gemini_fastapi_base_url
+    if not url:
+        return
+    from providers.gemini_fastapi import GeminiFastAPIProvider
+    gemini_fastapi_provider = GeminiFastAPIProvider(api_key=api_key, base_url=url)
+    print(f"已通过界面初始化 Gemini FastAPI Provider (base_url={url})")
+
+
+async def close_gemini_fastapi_provider():
+    """关闭 Gemini FastAPI Provider 的会话连接。"""
+    global gemini_fastapi_provider
+    if gemini_fastapi_provider is not None:
+        await gemini_fastapi_provider.close()
+        gemini_fastapi_provider = None
 
 
 def init_gemini_client(api_key: str):
@@ -205,6 +244,62 @@ async def call_evolink_image_with_retry_async(
     image_urls = config.get("image_urls", None)
 
     return await evolink_provider.generate_image(
+        model_name=model_name,
+        prompt=prompt,
+        aspect_ratio=aspect_ratio,
+        quality=quality,
+        image_urls=image_urls,
+        max_attempts=max_attempts,
+        retry_delay=retry_delay,
+        error_context=error_context,
+    )
+
+# ==================== Gemini FastAPI 调用函数 ====================
+
+async def call_gemini_fastapi_text_with_retry_async(
+    model_name, contents, config, max_attempts=5, retry_delay=5, error_context=""
+):
+    print(f"[DEBUG] call_gemini_fastapi_text: model={model_name}, provider={'已初始化' if gemini_fastapi_provider else '未初始化'}")
+    if gemini_fastapi_provider is None:
+        raise RuntimeError("Gemini FastAPI Provider 未初始化，请检查 GEMINI_FASTAPI 配置。")
+
+    if hasattr(config, "system_instruction"):
+        system_prompt = config.system_instruction or ""
+        temperature = config.temperature
+        max_output_tokens = config.max_output_tokens
+    elif isinstance(config, dict):
+        system_prompt = config.get("system_prompt", "")
+        temperature = config.get("temperature", 1.0)
+        max_output_tokens = config.get("max_output_tokens", 50000)
+    else:
+        system_prompt = ""
+        temperature = 1.0
+        max_output_tokens = 50000
+
+    return await gemini_fastapi_provider.generate_text(
+        model_name=model_name,
+        contents=contents,
+        system_prompt=system_prompt,
+        temperature=temperature,
+        max_output_tokens=max_output_tokens,
+        max_attempts=max_attempts,
+        retry_delay=retry_delay,
+        error_context=error_context,
+    )
+
+
+async def call_gemini_fastapi_image_with_retry_async(
+    model_name, prompt, config, max_attempts=5, retry_delay=30, error_context=""
+):
+    print(f"[DEBUG] call_gemini_fastapi_image: model={model_name}, config={config}, provider={'已初始化' if gemini_fastapi_provider else '未初始化'}")
+    if gemini_fastapi_provider is None:
+        raise RuntimeError("Gemini FastAPI Provider 未初始化，请检查 GEMINI_FASTAPI 配置。")
+
+    aspect_ratio = config.get("aspect_ratio", "16:9")
+    quality = config.get("quality", "2K")
+    image_urls = config.get("image_urls", None)
+
+    return await gemini_fastapi_provider.generate_image(
         model_name=model_name,
         prompt=prompt,
         aspect_ratio=aspect_ratio,

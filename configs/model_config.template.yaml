@@ -16,11 +16,16 @@
 
 # Default Models
 defaults:
-  model_name: "" # e.g., "gemini-3-pro-preview"
-  image_model_name: "" # e.g., "gemini-3-pro-image-preview"
-  
+  model_name: "gemini-3.1-pro" # 文本/多模态
+  image_model_name: "gemini-3.1-pro" # 用于图片生成
+
 # API Keys. If you are using all gemini models, you can leave the other keys empty.
 api_keys:
   google_api_key: ""
   openai_api_key: ""
   anthropic_api_key: ""
+
+# 本地 Gemini-FastAPI 设置（OpenAI 兼容）
+gemini_fastapi:
+  api_key: ""            # 若服务未启用鉴权可留空
+  base_url: "http://127.0.0.1:8000"

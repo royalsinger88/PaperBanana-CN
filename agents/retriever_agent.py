@@ -168,6 +168,18 @@ class RetrieverAgent(BaseAgent):
                 max_attempts=3,
                 retry_delay=30,
             )
+        elif self.exp_config.provider == "gemini_fastapi":
+            response_list = await generation_utils.call_gemini_fastapi_text_with_retry_async(
+                model_name=self.model_name,
+                contents=content_list,
+                config={
+                    "system_prompt": self.system_prompt,
+                    "temperature": self.exp_config.temperature,
+                    "max_output_tokens": 50000,
+                },
+                max_attempts=3,
+                retry_delay=30,
+            )
         else:
             from google.genai import types
             response_list = await generation_utils.call_gemini_with_retry_async(

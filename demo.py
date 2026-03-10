@@ -120,11 +120,20 @@ def create_sample_inputs(method_content, caption, diagram_type="Pipeline", aspec
 
     return inputs
 
-async def process_parallel_candidates(data_list, exp_mode="dev_planner_critic", retrieval_setting="auto", model_name="", image_model_name="", provider="evolink", api_key=""):
+async def process_parallel_candidates(
+    data_list,
+    exp_mode="dev_planner_critic",
+    retrieval_setting="auto",
+    model_name="",
+    image_model_name="",
+    provider="evolink",
+    api_key="",
+    base_url="",
+):
     """使用 PaperVizProcessor 并行处理多个候选方案。"""
     print(f"\n{'='*60}")
     print(f"[DEBUG] process_parallel_candidates 开始")
-    print(f"[DEBUG]   provider={provider}, model={model_name}, image_model={image_model_name}")
+    print(f"[DEBUG]   provider={provider}, model={model_name}, image_model={image_model_name}, base_url={base_url}")
     print(f"[DEBUG]   exp_mode={exp_mode}, retrieval={retrieval_setting}, candidates={len(data_list)}")
     print(f"[DEBUG]   api_key={'已设置 (' + api_key[:8] + '...)' if api_key else '未设置'}")
     print(f"{'='*60}")
@@ -136,6 +145,8 @@ async def process_parallel_candidates(data_list, exp_mode="dev_planner_critic", 
             generation_utils.init_evolink_provider(api_key)
         elif provider == "gemini":
             generation_utils.init_gemini_client(api_key)
+        elif provider == "gemini_fastapi":
+            generation_utils.init_gemini_fastapi_provider(api_key=api_key, base_url=base_url)
     else:
         print(f"[DEBUG] ⚠️ 未提供 API Key，Provider 可能无法正常工作")
 
@@ -181,7 +192,15 @@ async def process_parallel_candidates(data_list, exp_mode="dev_planner_critic", 
 
     return results
 
-async def refine_image_with_nanoviz(image_bytes, edit_prompt, aspect_ratio="21:9", image_size="2K", api_key="", provider="evolink"):
+async def refine_image_with_nanoviz(
+    image_bytes,
+    edit_prompt,
+    aspect_ratio="21:9",
+    image_size="2K",
+    api_key="",
+    provider="evolink",
+    base_url="",
+):
     """
     使用图像编辑 API 精修图像，支持 Evolink 和 Gemini 两种 Provider。
 
@@ -191,7 +210,7 @@ async def refine_image_with_nanoviz(image_bytes, edit_prompt, aspect_ratio="21:9
         aspect_ratio: 输出宽高比 (21:9, 16:9, 3:2)
         image_size: 输出分辨率 (2K 或 4K)
         api_key: API 密钥
-        provider: "evolink" 或 "gemini"
+        provider: "evolink" 或 "gemini" 或 "gemini_fastapi"
 
     返回：
         元组 (编辑后的图像字节数据, 成功消息)
@@ -242,6 +261,27 @@ async def refine_image_with_nanoviz(image_bytes, edit_prompt, aspect_ratio="21:9
 
             return None, "❌ Gemini 未返回图像数据"
 
+        elif provider == "gemini_fastapi":
+            if api_key or base_url:
+                generation_utils.init_gemini_fastapi_provider(api_key=api_key, base_url=base_url)
+            if generation_utils.gemini_fastapi_provider is None:
+                return None, "❌ Gemini FastAPI Provider 未初始化，请检查 Base URL/API Key。"
+
+            image_model = st.session_state.get("tab1_image_model_name", "gemini-3.1-pro")
+            image_b64 = base64.b64encode(image_bytes).decode("utf-8")
+            result = await generation_utils.gemini_fastapi_provider.generate_image(
+                model_name=image_model,
+                prompt=edit_prompt,
+                aspect_ratio=aspect_ratio,
+                quality=image_size,
+                image_urls=[f"data:image/jpeg;base64,{image_b64}"],
+                max_attempts=3,
+                retry_delay=10,
+            )
+            if result and result[0]:
+                edited_image_data = base64.b64decode(result[0])
+                return edited_image_data, "✅ 图像精修成功！"
+            return None, "❌ Gemini FastAPI 未返回图像数据"
         else:
             # ====== Evolink 路径：上传图片获取 URL → image_urls ======
             if api_key:
@@ -496,10 +536,10 @@ def main():
             # Provider 选择
             provider = st.selectbox(
                 "API Provider",
-                ["gemini", "evolink"],
+                ["gemini_fastapi", "gemini", "evolink"],
                 index=0,
                 key="tab1_provider",
-                help="gemini：Google 官方 API（需翻墙）| evolink：国内代理"
+                help="gemini_fastapi：本地 Gemini-FastAPI | gemini：Google 官方 API（需翻墙）| evolink：国内代理"
             )
 
             # Provider 对应的默认配置
@@ -510,6 +550,9 @@ def main():
                     "api_key_default": get_config_val("evolink", "api_key", "EVOLINK_API_KEY", ""),
                     "model_name": "gemini-2.5-flash",
                     "image_model_name": "nano-banana-2-lite",
+                    "base_url_label": "Base URL",
+                    "base_url_help": "Evolink 服务地址（可选）",
+                    "base_url_default": "",
                 },
                 "gemini": {
                     "api_key_label": "Google API Key",
@@ -517,6 +560,19 @@ def main():
                     "api_key_default": get_config_val("api_keys", "google_api_key", "GOOGLE_API_KEY", ""),
                     "model_name": "gemini-2.5-flash-preview-05-20",
                     "image_model_name": "gemini-2.0-flash-preview-image-generation",
+                    "base_url_label": "Base URL",
+                    "base_url_help": "Google Gemini 官方 API 地址（无需填写）",
+                    "base_url_default": "",
+                },
+                "gemini_fastapi": {
+                    "api_key_label": "API Key",
+                    "api_key_help": "本地 Gemini-FastAPI 的 Bearer Token（未启用可留空）",
+                    "api_key_default": get_config_val("gemini_fastapi", "api_key", "GEMINI_FASTAPI_API_KEY", ""),
+                    "model_name": "gemini-3.1-pro",
+                    "image_model_name": "gemini-3.1-pro",
+                    "base_url_label": "Base URL",
+                    "base_url_help": "Gemini-FastAPI 地址，例如 http://127.0.0.1:8000",
+                    "base_url_default": get_config_val("gemini_fastapi", "base_url", "GEMINI_FASTAPI_BASE_URL", "http://127.0.0.1:8000"),
                 },
             }
             _pd = _provider_defaults[provider]
@@ -528,6 +584,8 @@ def main():
                 st.session_state["tab1_model_name"] = _pd["model_name"]
             if "tab1_image_model_name" not in st.session_state:
                 st.session_state["tab1_image_model_name"] = _pd["image_model_name"]
+            if "tab1_base_url" not in st.session_state:
+                st.session_state["tab1_base_url"] = _pd["base_url_default"]
 
             # 检测 provider 切换，重置模型名称
             if "prev_provider" not in st.session_state:
@@ -537,6 +595,7 @@ def main():
                 st.session_state["tab1_model_name"] = _pd["model_name"]
                 st.session_state["tab1_image_model_name"] = _pd["image_model_name"]
                 st.session_state["tab1_api_key"] = _pd["api_key_default"]
+                st.session_state["tab1_base_url"] = _pd["base_url_default"]
                 st.rerun()
 
             # API Key
@@ -545,6 +604,12 @@ def main():
                 type="password",
                 key="tab1_api_key",
                 help=_pd["api_key_help"]
+            )
+
+            base_url = st.text_input(
+                _pd["base_url_label"],
+                key="tab1_base_url",
+                help=_pd["base_url_help"]
             )
 
             # 文本模型
@@ -693,7 +758,8 @@ The framework extends to statistical plots by adjusting the Visualizer and Criti
                             model_name=model_name,
                             image_model_name=image_model_name,
                             provider=provider,
-                            api_key=api_key
+                            api_key=api_key,
+                            base_url=base_url,
                         ))
                         st.session_state["results"] = results
                         st.session_state["exp_mode"] = exp_mode
@@ -892,6 +958,7 @@ The framework extends to statistical plots by adjusting the Visualizer and Criti
                                         image_size=refine_resolution,
                                         api_key=api_key,
                                         provider=provider,
+                                        base_url=base_url,
                                     )
                                 )
 

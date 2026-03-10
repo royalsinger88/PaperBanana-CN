@@ -4,6 +4,7 @@ Provider 包 - 管理不同 API 提供商的接口
 
 from .base import BaseProvider
 from .evolink import EvolinkProvider
+from .gemini_fastapi import GeminiFastAPIProvider
 
 
 def create_provider(provider_name: str, **kwargs) -> BaseProvider:
@@ -19,6 +20,7 @@ def create_provider(provider_name: str, **kwargs) -> BaseProvider:
     """
     providers = {
         "evolink": EvolinkProvider,
+        "gemini_fastapi": GeminiFastAPIProvider,
     }
 
     if provider_name not in providers:
